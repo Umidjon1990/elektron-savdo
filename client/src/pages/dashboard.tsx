@@ -26,6 +26,7 @@ import { ReceiptDialog } from "@/components/pos/receipt-dialog";
 import { buildReceiptHtml } from "@/lib/receipt-html";
 import { SalesOverview } from "@/components/pos/sales-overview";
 import { useToast } from "@/hooks/use-toast";
+import { barcodeMatches, normalizeBarcode } from "@shared/barcode";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -136,19 +137,11 @@ export default function Dashboard() {
 
   useEffect(() => {
     const processBarcodeFromBuffer = (code: string) => {
-      const normalize = (s: string) => s.replace(/[^0-9]/g, "");
-      const cleanCode = normalize(code);
-      if (!cleanCode || cleanCode.length < 8) return;
+      const cleanCode = normalizeBarcode(code);
+      if (cleanCode.length < 6) return;
 
       const currentProducts = productsRef.current;
-      const product = currentProducts.find(p => {
-        const pBarcode = normalize(p.barcode);
-        return (
-          pBarcode === cleanCode ||
-          pBarcode === "0" + cleanCode ||
-          "0" + pBarcode === cleanCode
-        );
-      });
+      const product = currentProducts.find(p => barcodeMatches(p.barcode, cleanCode));
 
       if (product) {
         if (product.stock <= 0) {
@@ -181,55 +174,65 @@ export default function Dashboard() {
       }
     };
 
+    // Keyboard-wedge scanners type the whole code (letters AND digits) within a
+    // few milliseconds and finish with Enter. Humans type far slower, so only
+    // fast, uninterrupted sequences are treated as a scan.
+    const SCAN_KEY_GAP_MS = 80;
+    const MIN_SCAN_LENGTH = 6;
+    const finishScan = () => {
+      const code = barcodeBufferRef.current;
+      barcodeBufferRef.current = "";
+      if (barcodeTimerRef.current) clearTimeout(barcodeTimerRef.current);
+      setSearchQuery("");
+      if (searchInputRef.current) {
+        searchInputRef.current.value = "";
+        searchInputRef.current.blur();
+      }
+      processBarcodeFromBuffer(code);
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const now = Date.now();
       const timeDiff = now - lastKeyTimeRef.current;
       lastKeyTimeRef.current = now;
 
+      // Ignore typing in other form fields (names, prices, notes...).
+      const el = document.activeElement as HTMLElement | null;
+      const typingElsewhere = !!el && el !== searchInputRef.current &&
+        (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+      if (typingElsewhere) {
+        barcodeBufferRef.current = "";
+        return;
+      }
+
       if (e.key === 'Enter') {
-        if (barcodeBufferRef.current.length >= 8) {
+        if (barcodeBufferRef.current.length >= MIN_SCAN_LENGTH && timeDiff < SCAN_KEY_GAP_MS) {
           e.preventDefault();
           e.stopPropagation();
-          const code = barcodeBufferRef.current;
-          barcodeBufferRef.current = "";
-          if (barcodeTimerRef.current) clearTimeout(barcodeTimerRef.current);
-          setSearchQuery("");
-          if (searchInputRef.current) {
-            searchInputRef.current.value = "";
-            searchInputRef.current.blur();
-          }
-          processBarcodeFromBuffer(code);
+          finishScan();
         }
         barcodeBufferRef.current = "";
         return;
       }
 
-      if (/^[0-9]$/.test(e.key)) {
-        if (barcodeBufferRef.current.length === 0 || timeDiff < 150) {
+      if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && /^[0-9A-Za-z]$/.test(e.key)) {
+        if (barcodeBufferRef.current.length === 0 || timeDiff < SCAN_KEY_GAP_MS) {
           barcodeBufferRef.current += e.key;
         } else {
           barcodeBufferRef.current = e.key;
         }
 
-        if (barcodeBufferRef.current.length >= 3) {
+        // Fast burst of 3+ characters = scanner: keep it out of the search box.
+        if (barcodeBufferRef.current.length >= 3 && timeDiff < SCAN_KEY_GAP_MS) {
           e.preventDefault();
           e.stopPropagation();
         }
 
         if (barcodeTimerRef.current) clearTimeout(barcodeTimerRef.current);
+        // Scanners without an Enter suffix: process once the burst ends.
         barcodeTimerRef.current = setTimeout(() => {
-          if (barcodeBufferRef.current.length >= 8) {
-            const code = barcodeBufferRef.current;
-            barcodeBufferRef.current = "";
-            setSearchQuery("");
-            if (searchInputRef.current) {
-              searchInputRef.current.value = "";
-              searchInputRef.current.blur();
-            }
-            processBarcodeFromBuffer(code);
-          } else {
-            barcodeBufferRef.current = "";
-          }
+          if (barcodeBufferRef.current.length >= MIN_SCAN_LENGTH + 2) finishScan();
+          else barcodeBufferRef.current = "";
         }, 300);
       }
     };
@@ -477,23 +480,11 @@ export default function Dashboard() {
   };
 
   const handleScan = (code: string) => {
-    // Aggressively normalize: remove all non-numeric characters
-    const normalize = (s: string) => s.replace(/[^0-9]/g, "");
-    
-    const cleanCode = normalize(code);
-    
+    const cleanCode = normalizeBarcode(code);
     if (!cleanCode) return; // Empty scan
-    
-    // Fuzzy search for barcode (handle EAN-13 vs UPC-A leading zero issues)
-    const product = products.find(p => {
-      const pBarcode = normalize(p.barcode);
-      return (
-        pBarcode === cleanCode || 
-        pBarcode === "0" + cleanCode || 
-        "0" + pBarcode === cleanCode
-      );
-    });
-    
+
+    const product = products.find(p => barcodeMatches(p.barcode, cleanCode));
+
     if (product) {
       setIsScannerOpen(false);
       addToCart(product);
@@ -527,21 +518,12 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!searchQuery || searchQuery.length < 8) return;
-    
-    const normalize = (s: string) => s.replace(/[^0-9]/g, "");
-    const cleanCode = normalize(searchQuery);
-    
-    if (!cleanCode || cleanCode.length < 8) return;
-    
-    const product = products.find(p => {
-      const pBarcode = normalize(p.barcode);
-      return (
-        pBarcode === cleanCode || 
-        pBarcode === "0" + cleanCode || 
-        "0" + pBarcode === cleanCode
-      );
-    });
-    
+
+    const cleanCode = normalizeBarcode(searchQuery);
+    if (cleanCode.length < 8) return;
+
+    const product = products.find(p => barcodeMatches(p.barcode, cleanCode));
+
     if (product) {
       addToCart(product);
       setSearchQuery("");

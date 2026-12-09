@@ -225,7 +225,7 @@ export default function Inventory() {
     onError: (error) => {
       toast({
         title: "Rasm yuklanmadi",
-        duration: 3000,
+        duration: 6000,
         variant: "destructive",
       });
     }
@@ -288,7 +288,7 @@ export default function Inventory() {
     } catch (error) {
       toast({
         title: "Xatolik",
-        description: "Mahsulotni o'chirishda xatolik yuz berdi",
+        description: (error as Error)?.message || "Mahsulotni o'chirishda xatolik yuz berdi",
         duration: 3000,
         variant: "destructive",
       });

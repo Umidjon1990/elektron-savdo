@@ -206,10 +206,13 @@ export class FinanceService {
  }
  async deleteProduct(tenant:string,user:string,id:string,productId:string){return this.operation(tenant,user,'product-delete',id,{productId},async c=>{
   const p=camel((await c.query('SELECT * FROM products WHERE id=$1 AND tenant_id=$2 FOR UPDATE',[productId,tenant])).rows[0]);ensure(p,'Mahsulot topilmadi',404);
-  ensure(p.stock===0,'Qoldig‘i bor mahsulot o‘chirilmaydi. Avval qoldiqni hujjat asosida solishtiring.',409);
+  const sold=(await c.query("SELECT 1 FROM transactions WHERE tenant_id=$1 AND position($2 in items::text)>0 UNION ALL SELECT 1 FROM orders WHERE tenant_id=$1 AND position($2 in items::text)>0 LIMIT 1",[tenant,productId])).rows.length>0;
+  // Stock may only be dropped together with the product when it was never sold
+  // (a mistaken/test entry). Sold products keep their history and need stock 0.
+  ensure(Number(p.stock)===0||!sold,'Bu mahsulot sotilgan va qoldig‘i bor. Tarix saqlanishi uchun avval qoldiqni 0 ga tushiring (qoldiqni tahrirlash), keyin o‘chiring.',409);
   ensure(!(await c.query('SELECT id FROM supplier_purchases WHERE tenant_id=$1 AND product_id=$2 AND paid<principal',[tenant,productId])).rows.length,'Mahsulotning ta’minotchi qarzi yopilmagan',409);
   if(!p.financeTracked&&p.supplierPaymentMethod==='nasiya')ensure((await c.query("SELECT id FROM supplier_purchases WHERE tenant_id=$1 AND product_id=$2 AND source='opening'",[tenant,productId])).rows.length,'Eski qarzni avval tasdiqlang',409);
-  await this.before(c,tenant,'product-delete',id,p);await c.query('DELETE FROM products WHERE id=$1 AND tenant_id=$2',[productId,tenant]);return {success:true};
+  await this.before(c,tenant,'product-delete',id,p);if(Number(p.stock)>0)await this.movement(c,tenant,id,productId,-Number(p.stock),'product-delete');await c.query('DELETE FROM products WHERE id=$1 AND tenant_id=$2',[productId,tenant]);return {success:true};
  });}
  async linkedOrder(tenant:string,orderId:string){return (await this.pool.query('SELECT id,status FROM transactions WHERE tenant_id=$1 AND order_id=$2',[tenant,orderId])).rows[0];}
 

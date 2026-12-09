@@ -31,3 +31,14 @@ test('product detail display allocates document rounding without changing the ca
  const result=posSummary([row('rounded',{totalAmount:0.03,totalProfit:0.03,items:['a','b'].map(id=>({product:{id,name:id,price:0.015,costPrice:0,unit:'dona'},quantity:1}))})]);
  assert.equal(result.reconciliationIssues,0);assert.equal(result.products.reduce((s,p)=>s+p.revenue,0),0.03);assert.equal(result.products.reduce((s,p)=>s+p.profit,0),0.03);
 });
+
+test('week range and category filter', async () => {
+ const {salesRange,filterSalesByCategory,posSummary}=await import('../shared/pos-report');
+ const w=salesRange('week','','','',new Date('2026-10-29T05:00Z'));
+ assert.equal(w.from,'2026-10-22T19:00:00.000Z');assert.equal(w.to,'2026-10-29T18:59:59.999Z');
+ const mk=(id:string,cat:string,price:number,cost:number)=>({id,price,costPrice:cost,category:cat,name:id,unit:'dona'});
+ const tx=[{id:'1',status:'completed',date:'2026-10-29T05:00Z',paymentMethod:'cash',totalAmount:300,totalProfit:100,items:[{product:mk('a','U',100,60),quantity:1},{product:mk('b','X',200,140),quantity:1}]}];
+ const f=filterSalesByCategory(tx,'U');const s=posSummary(f);
+ assert.equal(s.revenue,100);assert.equal(s.grossProfit,40);assert.equal(s.receiptCount,1);assert.equal(s.reconciliationIssues,0);
+ assert.equal(filterSalesByCategory(tx,'Z').length,0);assert.equal(filterSalesByCategory(tx,'').length,1);
+});

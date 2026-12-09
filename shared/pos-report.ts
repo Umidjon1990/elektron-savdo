@@ -1,6 +1,6 @@
 import {Money,localDay,TASHKENT_OFFSET} from './finance';
 import {salePrice} from './pricing';
-export type SalesPeriod = 'today'|'yesterday'|'day'|'month'|'range';
+export type SalesPeriod = 'today'|'yesterday'|'week'|'day'|'month'|'range';
 function calendarDate(value:string) {
   const parsed=new Date(value+'T00:00:00Z');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)throw new RangeError('Sana noto‘g‘ri');
@@ -9,12 +9,13 @@ function calendarDate(value:string) {
 export function salesRange(mode:SalesPeriod,day:string,month:string,endDay=day,now=new Date()) {
   let first:number,last:number;
   if(mode==='today'||mode==='yesterday')first=last=calendarDate(localDay(new Date(now.getTime()-(mode==='yesterday'?86400000:0))));
+  else if(mode==='week'){last=calendarDate(localDay(now));first=last-6*86400000;}
   else if(mode==='month'){
     if(!/^\d{4}-\d{2}$/.test(month))throw new RangeError('Oyni tanlang');
     first=calendarDate(month+'-01');const d=new Date(first);last=Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0);
   }else{first=calendarDate(day);last=mode==='range'?calendarDate(endDay):first;}
   if(last<first||last-first>366*86400000)throw new RangeError('Davr 1–367 kun oralig‘ida bo‘lsin');
-  return {from:new Date(first-TASHKENT_OFFSET).toISOString(),to:new Date(last+86400000-TASHKENT_OFFSET-1).toISOString(),label:mode==='today'?'Bugun':mode==='yesterday'?'Kecha':mode==='month'?month:mode==='range'?`${day} — ${endDay}`:day};
+  return {from:new Date(first-TASHKENT_OFFSET).toISOString(),to:new Date(last+86400000-TASHKENT_OFFSET-1).toISOString(),label:mode==='week'?'Oxirgi 7 kun':mode==='today'?'Bugun':mode==='yesterday'?'Kecha':mode==='month'?month:mode==='range'?`${day} — ${endDay}`:day};
 }
 export function validateSalesRange(from:Date,to:Date) {
   if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>to||to.getTime()-from.getTime()>367*86400000)throw new RangeError('Hisobot oralig‘i noto‘g‘ri yoki juda katta');
@@ -55,4 +56,25 @@ export function posSummary(transactions:any[]) {
   return {revenue:revenue.toNumber(),grossProfit:profit.toNumber(),cost:cost.toNumber(),receiptCount:active.length,
     voidedCount:transactions.filter(t=>t.status==='voided').length,units,payments,reconciliationIssues:issues,
     products:productRows};
+}
+
+// Keep only the sale lines of one product group (category). Totals are rebuilt
+// from the lines so posSummary reconciles; receipts without such lines vanish.
+export function filterSalesByCategory(transactions:any[],category:string) {
+  if(!category)return transactions;
+  const out:any[]=[];
+  for(const t of transactions){
+    if(t.status!=='completed'){continue;}
+    const lines=(t.items||[]).filter((l:any)=>l?.product&&l.product.category===category);
+    if(!lines.length)continue;
+    let total=new Money(0),cost=new Money(0);
+    for(const l of lines){
+      if(!Number.isFinite(l.quantity)||l.quantity<=0)continue;
+      total=total.add(new Money(salePrice(l.product)).mul(l.quantity).sub(l.discount||0));
+      cost=cost.add(new Money(l.product.costPrice||0).mul(l.quantity));
+    }
+    const totalAmount=total.toDecimalPlaces(2).toNumber();
+    out.push({...t,items:lines,totalAmount,totalProfit:new Money(totalAmount).sub(cost.toDecimalPlaces(2)).toNumber(),paymentSplits:undefined,sourceTransaction:t});
+  }
+  return out;
 }

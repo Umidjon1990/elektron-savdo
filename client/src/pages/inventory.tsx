@@ -3,7 +3,8 @@ import { financialFetch } from '@/lib/financial-fetch';
 import { validateCampaign } from "@shared/pricing";
 import { ProductImage } from "@/components/product-image";
 import { ProductPrice } from "@/components/product-price";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { useProducts } from "@/lib/product-context";
@@ -563,6 +564,25 @@ export default function Inventory() {
       return true;
     });
   }, [searchFiltered, inventoryTab]);
+
+  // Render the list in slices: thousands of rows (each with an image) built
+  // in one go is what froze navigation. More rows load as the user scrolls.
+  const PAGE_STEP = 60;
+  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
+  useEffect(() => { setVisibleCount(PAGE_STEP); }, [searchQuery, inventoryTab]);
+  const renderedProducts = useMemo(() => filteredProducts.slice(0, visibleCount), [filteredProducts, visibleCount]);
+  const hasMoreRows = visibleCount < filteredProducts.length;
+  const productIndexById = useMemo(() => new Map(products.map((p, i) => [p.id, i] as const)), [products]);
+  const isMobileView = useIsMobile();
+  const sentinelObserver = useRef<IntersectionObserver | null>(null);
+  const sentinelRef = useCallback((node: HTMLDivElement | null) => {
+    sentinelObserver.current?.disconnect();
+    if (!node) return;
+    sentinelObserver.current = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) setVisibleCount(c => c + PAGE_STEP);
+    }, { rootMargin: "600px" });
+    sentinelObserver.current.observe(node);
+  }, []);
 
   // Single-pass counter computation instead of 3 separate filter passes.
   const tabCounts = useMemo(() => {
@@ -1322,7 +1342,7 @@ export default function Inventory() {
           </div>
 
           {/* Desktop Table View */}
-          <div className="hidden md:block bg-white rounded-lg border shadow-sm flex-1 overflow-hidden">
+          {!isMobileView && <div className="hidden md:block bg-white rounded-lg border shadow-sm flex-1 overflow-hidden">
             <div className="overflow-y-auto h-full">
               <Table>
                 <TableHeader>
@@ -1339,7 +1359,7 @@ export default function Inventory() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredProducts.map((product, index) => (
+                  {renderedProducts.map((product, index) => (
                     <TableRow key={product.id}>
                       <TableCell>
                         <div className="flex flex-col gap-1">
@@ -1347,8 +1367,8 @@ export default function Inventory() {
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6"
-                            onClick={() => moveProduct(products.findIndex(p => p.id === product.id), "up")}
-                            disabled={products.findIndex(p => p.id === product.id) === 0}
+                            onClick={() => moveProduct(productIndexById.get(product.id) ?? -1, "up")}
+                            disabled={productIndexById.get(product.id) === 0}
                           >
                             <ChevronUp className="h-4 w-4" />
                           </Button>
@@ -1356,8 +1376,8 @@ export default function Inventory() {
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6"
-                            onClick={() => moveProduct(products.findIndex(p => p.id === product.id), "down")}
-                            disabled={products.findIndex(p => p.id === product.id) === products.length - 1}
+                            onClick={() => moveProduct(productIndexById.get(product.id) ?? -1, "down")}
+                            disabled={productIndexById.get(product.id) === products.length - 1}
                           >
                             <ChevronDown className="h-4 w-4" />
                           </Button>
@@ -1434,12 +1454,13 @@ export default function Inventory() {
                   ))}
                 </TableBody>
               </Table>
+              {hasMoreRows && <div ref={sentinelRef} className="h-10" aria-hidden />}
             </div>
-          </div>
+          </div>}
 
           {/* Mobile Card View */}
-          <div className="md:hidden flex-1 overflow-y-auto space-y-4 pb-20">
-            {filteredProducts.map((product) => (
+          {isMobileView && <div className="md:hidden flex-1 overflow-y-auto space-y-4 pb-20">
+            {renderedProducts.map((product) => (
               <Card key={product.id} className="overflow-hidden">
                 <CardContent className="p-3">
                   <div className="flex gap-3">
@@ -1516,7 +1537,8 @@ export default function Inventory() {
                 </CardContent>
               </Card>
             ))}
-          </div>
+            {hasMoreRows && <div ref={sentinelRef} className="h-10" aria-hidden />}
+          </div>}
         </div>
       </div>
       

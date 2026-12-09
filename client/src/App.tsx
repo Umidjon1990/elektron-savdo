@@ -78,17 +78,22 @@ function preloadAdminPages() {
   // catches up to the preload, but lets the initial dashboard paint first.
   // .catch on each: prevents "unhandled rejection" noise if a chunk load
   // fails (network blip), while still letting React Suspense retry on demand.
-  setTimeout(() => {
-    importDashboard().catch(() => {});
-    importInventory().catch(() => {});
-    importHistory().catch(() => {});
-    importCustomers().catch(() => {});
-    importSettings().catch(() => {});
-    importCategories().catch(() => {});
-    importFinance().catch(() => {});
-    importEmployees().catch(() => {});
-    importNasiya().catch(() => {});
-  }, 100);
+  // Load the chunks one at a time while the browser is idle, so parsing a
+  // big chunk (finance is 3000 lines) never lands in the middle of a click.
+  const loaders = [
+    importInventory, importDashboard, importCustomers, importHistory,
+    importSettings, importCategories, importNasiya, importEmployees, importFinance,
+  ];
+  const idle = (cb: () => void) => {
+    const ric = (window as any).requestIdleCallback as undefined | ((f: () => void, o?: { timeout: number }) => void);
+    if (ric) ric(cb, { timeout: 4000 });
+    else setTimeout(cb, 300);
+  };
+  const next = (i: number) => {
+    if (i >= loaders.length) return;
+    idle(() => { loaders[i]().catch(() => {}).finally(() => next(i + 1)); });
+  };
+  setTimeout(() => next(0), 1500);
 }
 
 function PageLoader() {

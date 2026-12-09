@@ -26,6 +26,7 @@ import { ReceiptDialog } from "@/components/pos/receipt-dialog";
 import { buildReceiptHtml } from "@/lib/receipt-html";
 import { SalesOverview } from "@/components/pos/sales-overview";
 import { PinnedGroupBox } from "@/components/pos/pinned-group-box";
+import { CartTabs, MAX_CARTS } from "@/components/pos/cart-tabs";
 import { useToast } from "@/hooks/use-toast";
 import { barcodeMatches, normalizeBarcode } from "@shared/barcode";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -82,7 +83,34 @@ export default function Dashboard() {
       return res.json();
     },
   });
-  const [cart, setCart] = useState<CartItem[]>([]);
+  // Several customers at once: independent carts, one active at a time.
+  const [carts, setCarts] = useState<CartItem[][]>([[]]);
+  const [activeCart, setActiveCart] = useState(0);
+  const cartsRef = useRef(carts);
+  const activeRef = useRef(0);
+  cartsRef.current = carts;
+  const cart = carts[activeCart] ?? [];
+  const setCart = useCallback((update: CartItem[] | ((prev: CartItem[]) => CartItem[]), at: number = activeRef.current) => {
+    setCarts(prev => prev.map((c, i) => i === at ? (typeof update === "function" ? update(c) : update) : c));
+  }, []);
+  // Units of a product already held in the other customers' carts.
+  const reservedElsewhere = (productId: string) => cartsRef.current.reduce(
+    (n, c, i) => i === activeRef.current ? n : n + (c.find(x => x.product.id === productId)?.quantity || 0), 0);
+  const selectCart = (i: number) => { activeRef.current = i; setActiveCart(i); };
+  const addCartTab = () => {
+    if (cartsRef.current.length >= MAX_CARTS) return;
+    const idx = cartsRef.current.length;
+    setCarts(prev => [...prev, []]);
+    selectCart(idx);
+  };
+  const closeCartTab = (i: number) => {
+    const list = cartsRef.current;
+    if (list.length <= 1) return;
+    if (list[i].length && !window.confirm(`Mijoz ${i + 1} savatida tovarlar bor. Savatni yopib, tovarlarni olib tashlaysizmi?`)) return;
+    const next = activeRef.current === i ? Math.min(i, list.length - 2) : (i < activeRef.current ? activeRef.current - 1 : activeRef.current);
+    setCarts(prev => prev.filter((_, idx) => idx !== i));
+    selectCart(next);
+  };
   const [searchQuery, setSearchQuery] = useState("");
   // Debounced version of searchQuery — only updates 200ms after the user
   // stops typing. Without this, every keystroke re-filters all 700+
@@ -152,7 +180,7 @@ export default function Dashboard() {
         setCart(prev => {
           const existing = prev.find(item => item.product.id === product.id);
           if (existing) {
-            if (existing.quantity >= product.stock) return prev;
+            if (existing.quantity + reservedElsewhere(product.id) >= product.stock) return prev;
             return prev.map(item =>
               item.product.id === product.id
                 ? { ...item, quantity: item.quantity + 1 }
@@ -257,7 +285,7 @@ export default function Dashboard() {
     setCart(prev => {
       const existing = prev.find(item => item.product.id === product.id);
       if (existing) {
-        if (existing.quantity >= product.stock) {
+        if (existing.quantity + reservedElsewhere(product.id) >= product.stock) {
           toast({
             title: "Omborda yetarli emas",
             description: `${product.name} — faqat ${product.stock} ${(product as any).unit || "dona"} mavjud`,
@@ -271,6 +299,10 @@ export default function Dashboard() {
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
+      }
+      if (reservedElsewhere(product.id) >= product.stock) {
+        toast({ title: "Omborda yetarli emas", description: `${product.name} — qolgan tovar boshqa mijoz savatida`, variant: "destructive", duration: 2000 });
+        return prev;
       }
       return [...prev, { product, quantity: 1 }];
     });
@@ -335,6 +367,7 @@ export default function Dashboard() {
   const handleCheckout = async (method: string = "cash", customerData?: { customerName?: string; customerPhone?: string; customerInfo?: Record<string, string> }, nasiyaData?: { dueDate: string }, deliveryData?: { courierId: string; courierName: string; address: string; customerName: string; customerPhone: string }, paymentSplits?: Array<{ method: string; amount: number }>) => {
     if (checkoutInProgress.current || !cart.length) return;
     checkoutInProgress.current = true;
+    const cartIdx = activeRef.current; // the customer being paid, even if the cashier switches tabs meanwhile
     const total = cartTotal(cart);
 
     // SYNCHRONOUSLY open the print popup before any await. This keeps it inside
@@ -457,9 +490,9 @@ export default function Dashboard() {
         description: `Jami summa: ${total.toLocaleString()} so'm`,
         className: "bg-green-500 text-white border-none",
       });
-      setCart([]);
+      setCart([], cartIdx);
     } catch (error: any) {
-      if (Array.isArray(error.items)) setCart(error.items.map((item: any) => ({ ...item, product: { ...item.product, price: item.product.regularPrice ?? item.product.price, discountPrice: item.product.price < item.product.regularPrice ? item.product.price : null } })));
+      if (Array.isArray(error.items)) setCart(error.items.map((item: any) => ({ ...item, product: { ...item.product, price: item.product.regularPrice ?? item.product.price, discountPrice: item.product.price < item.product.regularPrice ? item.product.price : null } })), cartIdx);
       console.error("Checkout error:", error);
       // Close orphan pre-opened print window so user is not left with a blank tab
       if (preOpenedPrintWindowRef.current) {
@@ -608,7 +641,7 @@ export default function Dashboard() {
     [filteredProducts, visibleCount]
   );
 
-  const cartItemCount = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const cartItemCount = carts.reduce((n, c) => n + c.reduce((a, item) => a + item.quantity, 0), 0);
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen font-sans" style={{backgroundColor: '#f1f5f9'}}>
@@ -666,8 +699,9 @@ export default function Dashboard() {
                   )}
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="p-0 w-full sm:max-w-md border-l-0">
-                <CartSidebar 
+              <SheetContent side="right" className="p-0 w-full sm:max-w-md border-l-0 flex flex-col">
+                <CartTabs counts={carts.map(c => c.reduce((a, i) => a + i.quantity, 0))} active={activeCart} onSelect={selectCart} onAdd={addCartTab} onClose={closeCartTab} />
+                <div className="min-h-0 flex-1"><CartSidebar key={activeCart} 
                   items={cart} 
                   onUpdateQuantity={updateQuantity}
                   onUpdateDiscount={updateDiscount}
@@ -679,7 +713,7 @@ export default function Dashboard() {
                   deliveryEnabled={tenantSettings?.deliveryEnabled}
                   splitPaymentsEnabled={tenantSettings?.splitPaymentsEnabled}
                   couriers={couriersList}
-                />
+                /></div>
               </SheetContent>
             </Sheet>
 
@@ -850,8 +884,9 @@ export default function Dashboard() {
           </div>
 
           {/* Desktop Cart Sidebar - Fixed */}
-          <div className="hidden md:block fixed right-0 top-0 h-screen z-40">
-            <CartSidebar 
+          <div className="hidden md:flex md:flex-col fixed right-0 top-0 h-screen z-40 bg-white">
+            <CartTabs counts={carts.map(c => c.reduce((a, i) => a + i.quantity, 0))} active={activeCart} onSelect={selectCart} onAdd={addCartTab} onClose={closeCartTab} />
+            <div className="min-h-0 flex-1"><CartSidebar key={activeCart} 
               items={cart} 
               onUpdateQuantity={updateQuantity}
               onUpdateDiscount={updateDiscount}
@@ -863,7 +898,7 @@ export default function Dashboard() {
               deliveryEnabled={tenantSettings?.deliveryEnabled}
               splitPaymentsEnabled={tenantSettings?.splitPaymentsEnabled}
               couriers={couriersList}
-            />
+            /></div>
           </div>
         </div>
       </div>

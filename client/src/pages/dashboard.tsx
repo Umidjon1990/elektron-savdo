@@ -25,6 +25,7 @@ import { ProductInfoDialog } from "@/components/pos/product-info-dialog";
 import { ReceiptDialog } from "@/components/pos/receipt-dialog";
 import { buildReceiptHtml } from "@/lib/receipt-html";
 import { SalesOverview } from "@/components/pos/sales-overview";
+import { PinnedGroupBox } from "@/components/pos/pinned-group-box";
 import { useToast } from "@/hooks/use-toast";
 import { barcodeMatches, normalizeBarcode } from "@shared/barcode";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -709,6 +710,7 @@ export default function Dashboard() {
         {/* Content */}
         <div className="flex-1 flex min-h-0 bg-gray-50/50 overflow-hidden">
           <div className="flex-1 flex flex-col p-4 md:p-6 min-w-0 overflow-y-auto md:pr-[460px] lg:pr-[500px]">
+            <PinnedGroupBox />
             <SalesOverview />
 
             {/* Pinned Category Quick Filters */}

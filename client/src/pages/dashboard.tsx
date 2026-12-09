@@ -27,6 +27,8 @@ import { buildReceiptHtml } from "@/lib/receipt-html";
 import { SalesOverview } from "@/components/pos/sales-overview";
 import { PinnedGroupBox } from "@/components/pos/pinned-group-box";
 import { CartTabs, MAX_CARTS } from "@/components/pos/cart-tabs";
+import { Book3D } from "@/components/pos/book-3d";
+import { flyToCart } from "@/lib/fly-to-cart";
 import { useToast } from "@/hooks/use-toast";
 import { barcodeMatches, normalizeBarcode } from "@shared/barcode";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -200,6 +202,7 @@ export default function Dashboard() {
           popSound.volume = 0.5;
           popSound.play().catch(() => {});
         }
+        flyToCart(product.image);
       }
     };
 
@@ -312,6 +315,7 @@ export default function Dashboard() {
       popSound.volume = 0.5;
       popSound.play().catch(() => {});
     }
+    flyToCart(product.image);
   }, [toast]);
 
   const handleScannedProductAdd = (product: Product) => {
@@ -690,7 +694,7 @@ export default function Dashboard() {
             {/* Mobile Cart Trigger */}
             <Sheet open={isMobileCartOpen} onOpenChange={setIsMobileCartOpen}>
               <SheetTrigger asChild>
-                <Button className="md:hidden relative" size="icon">
+                <Button className="md:hidden relative press-3d" size="icon" data-cart-target>
                   <ShoppingCart className="h-5 w-5" />
                   {cartItemCount > 0 && (
                     <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-white">
@@ -853,7 +857,7 @@ export default function Dashboard() {
 
             {/* Product Grid */}
             <div className="flex-1 overflow-y-scroll pb-20 md:pb-0">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 md:gap-4">
+              <div className="grid-3d page-enter grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 md:gap-4">
                 {visibleProducts.map(product => (
                   <ProductCard 
                     key={product.id} 
@@ -865,7 +869,7 @@ export default function Dashboard() {
               </div>
               {filteredProducts.length === 0 && (
                 <div className="h-64 flex flex-col items-center justify-center text-muted-foreground">
-                  <PackageIcon className="h-12 w-12 mb-4 opacity-20" />
+                  <div className="mb-6"><Book3D size={64} /></div>
                   <p>Tovarlar topilmadi</p>
                 </div>
               )}

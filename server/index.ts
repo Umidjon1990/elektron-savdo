@@ -5,6 +5,8 @@ import { createServer } from "http";
 import path from "path";
 import { runMigrations } from "./migrate";
 import compression from "compression";
+import helmet from "helmet";
+import { startBackupScheduler } from "./backup";
 import rateLimit from "express-rate-limit";
 import { tenantFromSlug } from "./tenant";
 
@@ -12,6 +14,12 @@ const app = express();
 const httpServer = createServer(app);
 
 app.set("trust proxy", 1);
+app.use(helmet({
+  // CSP is left off on purpose: the app loads inline scripts, QR images and R2 media.
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false,
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+}));
 app.use(compression());
 
 const apiLimiter = rateLimit({
@@ -32,7 +40,7 @@ const authLimiter = rateLimit({
 });
 app.use("/api/auth/", authLimiter);
 
-app.use("/assets", express.static(path.resolve(process.cwd(), "attached_assets")));
+app.use("/assets", express.static(path.resolve(process.cwd(), "attached_assets"), { maxAge: "7d" }));
 app.use(express.static(path.resolve(process.cwd(), "client/public")));
 
 declare module "http" {
@@ -143,6 +151,7 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
+      startBackupScheduler();
     },
   );
 })();

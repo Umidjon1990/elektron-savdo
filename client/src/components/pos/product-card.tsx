@@ -82,7 +82,7 @@ function ProductCardImpl({ product, onClick, size = "default", showBarcode = fal
   return (
     <Card 
       className={cn(
-        "transition-all border-0 group overflow-hidden relative",
+        "transition-all border-0 group overflow-hidden relative card-3d",
         "bg-white rounded-xl shadow-sm",
         outOfStock 
           ? "opacity-50 cursor-not-allowed" 
@@ -90,6 +90,7 @@ function ProductCardImpl({ product, onClick, size = "default", showBarcode = fal
       )}
 
       data-testid={`product-card-${product.id}`}
+      data-product-card
     >
       <div 
         className="relative overflow-hidden bg-gradient-to-b from-slate-50 to-slate-100"

@@ -4,7 +4,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Package, X, ZoomIn, ZoomOut } from "lucide-react";
 
 /** One lightweight trigger per thumbnail; the full size image mounts on demand. */
-export function ProductImage({ src, alt, className = "w-full h-full object-cover" }: { src: string; alt: string; className?: string }) {
+export function ProductImage({ src, alt, className = "w-full h-full object-cover", thumbWidth = 320 }: { src: string; alt: string; className?: string; thumbWidth?: number }) {
+  const [useOriginal, setUseOriginal] = useState(false);
+  useEffect(() => setUseOriginal(false), [src]);
+  const isR2 = typeof src === "string" && src.startsWith("/r2/");
+  const thumbSrc = isR2 && !useOriginal ? `${src}?w=${thumbWidth}` : src;
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [failed, setFailed] = useState(false);
@@ -18,7 +22,7 @@ export function ProductImage({ src, alt, className = "w-full h-full object-cover
   return <Dialog.Root open={open} onOpenChange={value => { setOpen(value); setZoom(1); setFailed(false); }}>
     <Dialog.Trigger asChild>
       <button type="button" className="block w-full h-full cursor-zoom-in" aria-label={`${alt} — rasmni kattalashtirish`} onClick={e => e.stopPropagation()}>
-        {thumbnailFailed ? <span className="flex h-full w-full flex-col items-center justify-center bg-slate-100 text-slate-500 p-2"><Package className="h-8 w-8" /><span className="text-xs line-clamp-2">{alt}</span></span> : <img src={src} alt={alt} className={className} loading="lazy" decoding="async" onError={() => setThumbnailFailed(true)} />}
+        {thumbnailFailed ? <span className="flex h-full w-full flex-col items-center justify-center bg-slate-100 text-slate-500 p-2"><Package className="h-8 w-8" /><span className="text-xs line-clamp-2">{alt}</span></span> : <img src={thumbSrc} alt={alt} className={`${className} card-3d-img`} loading="lazy" decoding="async" onError={() => (isR2 && !useOriginal ? setUseOriginal(true) : setThumbnailFailed(true))} />}
       </button>
     </Dialog.Trigger>
     {open && <Dialog.Portal>

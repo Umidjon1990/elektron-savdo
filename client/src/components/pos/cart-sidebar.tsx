@@ -1,6 +1,8 @@
 import { Money,cartTotal } from '@shared/finance';
 import { salePrice } from "@shared/pricing";
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Book3D } from "./book-3d";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -274,7 +276,7 @@ export function CartSidebar({ items, onUpdateQuantity, onUpdateDiscount, onRemov
     <div className="flex flex-col h-full bg-white border-l shadow-xl w-[420px] lg:w-[460px]">
       <div className="p-4 border-b flex items-center justify-between bg-gray-50/50">
         <div className="flex items-center gap-2">
-          <div className="p-2 bg-primary/10 rounded-lg text-primary">
+          <div className="p-2 bg-primary/10 rounded-lg text-primary" data-cart-target>
             <ShoppingBag className="h-5 w-5" />
           </div>
           <div>
@@ -298,9 +300,7 @@ export function CartSidebar({ items, onUpdateQuantity, onUpdateDiscount, onRemov
       <ScrollArea className="flex-1 p-4">
         {items.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center text-muted-foreground p-8 min-h-[300px]">
-            <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mb-4">
-              <ShoppingBag className="h-8 w-8 text-gray-300" />
-            </div>
+            <div className="mb-6 mt-2"><Book3D size={72} /></div>
             <p className="font-medium text-gray-900">Savatcha bo'sh</p>
             <p className="text-sm mt-1 max-w-[200px]">
               Mahsulot qo'shish uchun shtrix kodni skanerlang yoki ro'yxatdan tanlang
@@ -308,15 +308,25 @@ export function CartSidebar({ items, onUpdateQuantity, onUpdateDiscount, onRemov
           </div>
         ) : (
           <div className="space-y-1">
-            {items.map((item) => (
-              <CartItem 
-                key={item.product.id} 
-                item={item} 
-                onUpdateQuantity={onUpdateQuantity}
-                onUpdateDiscount={onUpdateDiscount}
-                onRemove={onRemove}
-              />
-            ))}
+            <AnimatePresence initial={false}>
+              {items.map((item) => (
+                <motion.div
+                  key={item.product.id}
+                  layout="position"
+                  initial={{ opacity: 0, x: 48, scale: 0.96 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -48, scale: 0.96 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                >
+                  <CartItem
+                    item={item}
+                    onUpdateQuantity={onUpdateQuantity}
+                    onUpdateDiscount={onUpdateDiscount}
+                    onRemove={onRemove}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
         )}
       </ScrollArea>
@@ -420,7 +430,7 @@ export function CartSidebar({ items, onUpdateQuantity, onUpdateDiscount, onRemov
               <Button
                 key={method.id}
                 variant="outline"
-                className={`flex flex-col items-center justify-center h-16 gap-1.5 border-2 transition-all ${colors.hover}`}
+                className={`flex flex-col items-center justify-center h-16 gap-1.5 border-2 transition-all press-3d ${colors.hover}`}
                 onClick={() => handleCheckout(method.id)}
                 disabled={items.length === 0}
                 data-testid={`button-pay-${method.id}`}

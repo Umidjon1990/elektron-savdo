@@ -29,7 +29,7 @@ function Box({tenantId,token}:{tenantId:string;token:string|null}){
   const today=localDay(new Date(now));
   const category=[...new Set(products.map((p:any)=>p.category))].find(isGroup)as string|undefined;
   const range=salesRange(period,today,today.slice(0,7),today,new Date(now));
-  const query=useQuery<any>({queryKey:['pinned-group-report',tenantId,range.from,range.to],enabled:!!token,
+  const query=useQuery<any>({queryKey:['pos-report',tenantId,range.from,range.to],enabled:!!token,
     queryFn:async({signal})=>{
       const r=await fetch(`/api/pos/report?${new URLSearchParams({from:range.from,to:range.to})}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal});
       if(!r.ok)throw new Error('Serverdan hisobot olinmadi');return r.json();

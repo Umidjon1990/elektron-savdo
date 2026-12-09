@@ -10,6 +10,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertProductSchema, insertOrderSchema, insertCategorySchema, insertTransactionSchema, registerTenantSchema, loginSchema, insertExpenseSchema, insertExpenseCategorySchema, insertIncomeCategorySchema, insertCashRegisterEntrySchema, insertCustomerSchema, insertDeliverySchema, insertIndependentDebtSchema } from "@shared/schema";
 import { registerR2Routes } from "./integrations/r2-routes";
+import { registerBackupRoutes } from "./backup";
 import { queueTelegramNotification } from "./telegram";
 import { authMiddleware, optionalAuth, superAdminOnly, hashPassword, comparePassword, generateToken } from "./auth";
 import { getTenantBySlug, getTenantById, invalidateTenantCache } from "./tenant";
@@ -115,6 +116,7 @@ export async function registerRoutes(
   });
   
   registerR2Routes(app);
+  registerBackupRoutes(app, { auth: authMiddleware, superOnly: superAdminOnly });
   registerSubscriptionRoutes(app,{auth:authMiddleware,superOnly:superAdminOnly,getTenant:id=>storage.getTenant(id),getTenants:()=>storage.getAllTenants()});
   registerInventoryRoutes(app, {
     auth: authMiddleware,
@@ -163,7 +165,7 @@ export async function registerRoutes(
 
       const isValid = await comparePassword(data.password, user.password);
       if (!isValid) {
-        console.log("Login failed - wrong password for user:", user.username);
+        console.log("Login failed - wrong password");
         return res.status(401).json({ error: "Login yoki parol noto'g'ri" });
       }
 

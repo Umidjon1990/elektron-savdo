@@ -129,3 +129,27 @@
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/* ---------- Motion & 3D (GPU-friendly: transform/opacity only) ---------- */
+@keyframes page-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.page-enter { animation: page-enter .35s cubic-bezier(.2,.7,.2,1) both; }
+
+@keyframes book-spin { from { transform: rotateX(-14deg) rotateY(-30deg); } 50% { transform: rotateX(-8deg) rotateY(30deg); } to { transform: rotateX(-14deg) rotateY(-30deg); } }
+@keyframes book-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.book3d-scene { perspective: 700px; animation: book-float 4s ease-in-out infinite; }
+.book3d { position: relative; transform-style: preserve-3d; animation: book-spin 8s ease-in-out infinite; }
+.book3d > div { position: absolute; backface-visibility: hidden; }
+
+.press-3d { transition: transform .15s ease, box-shadow .15s ease; box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+.press-3d:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.12); }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .grid-3d { perspective: 1200px; }
+  .card-3d { transition: transform .28s cubic-bezier(.2,.7,.2,1), box-shadow .28s ease; transform-style: preserve-3d; }
+  .card-3d:hover { transform: translateY(-6px) rotateX(3deg) rotateY(-3deg); box-shadow: 0 22px 40px -14px rgba(30,64,175,.35), 0 8px 14px -8px rgba(0,0,0,.2); will-change: transform; }
+  .card-3d .card-3d-img { transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+  .card-3d:hover .card-3d-img { transform: translateZ(26px) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book3d, .book3d-scene, .page-enter { animation: none; }
+}

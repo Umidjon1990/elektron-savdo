@@ -374,7 +374,7 @@ export const insertProductSchema = createInsertSchema(products).omit({
   id: true,
 });
 
-export const insertOrderSchema = createInsertSchema(orders,{statusHistory:z.array(z.object({status:z.string(),date:z.string(),userId:z.string().optional(),note:z.string().optional()})).nullable()}).omit({
+export const insertOrderSchema = createInsertSchema(orders,{statusHistory:z.array(z.object({status:z.string(),date:z.string(),userId:z.string().optional(),note:z.string().optional()})).nullable().optional()}).omit({
   id: true,
   createdAt: true,
 });

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS supplier_purchases (
  supplier text NOT NULL, currency text NOT NULL CHECK(currency IN ('usd','uzs')), rate numeric(24,6),
  quantity numeric NOT NULL, principal numeric(24,8) NOT NULL CHECK(principal>=0), paid numeric(24,8) NOT NULL DEFAULT 0 CHECK(paid>=0 AND paid<=principal),
  source text NOT NULL, payment_method text NOT NULL DEFAULT 'nasiya', date timestamp NOT NULL DEFAULT now(), CHECK(source IN ('purchase','opening')));
+CREATE INDEX IF NOT EXISTS supplier_purchases_tenant_product_idx ON supplier_purchases(tenant_id,product_id);
 CREATE UNIQUE INDEX IF NOT EXISTS supplier_opening_once ON supplier_purchases(tenant_id,product_id) WHERE source='opening';
 CREATE TABLE IF NOT EXISTS supplier_payments (
  id text NOT NULL, tenant_id varchar NOT NULL REFERENCES tenants(id), supplier text NOT NULL, currency text NOT NULL, amount numeric(24,8) NOT NULL CHECK(amount>0),

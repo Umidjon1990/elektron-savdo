@@ -142,13 +142,15 @@ export class FinanceService {
   const [prods,ps,sups]=await Promise.all([c.query('SELECT * FROM products WHERE tenant_id=$1',[tenant]),c.query('SELECT * FROM supplier_purchases WHERE tenant_id=$1 ORDER BY date,id',[tenant]),c.query('SELECT * FROM suppliers WHERE tenant_id=$1',[tenant])]);
   const map=new Map<string,any>();const get=(name:string)=>{if(!map.has(name))map.set(name,{name,phone:'',products:[],totalAmount:0,totalAmountUsd:0,totalProducts:0,totalItems:0,naqd:0,karta:0,nasiya:0,naqdUsd:0,kartaUsd:0,nasiyaUsd:0,unknownDebtCount:0});return map.get(name)};
   for(const s of sups.rows)get(s.name).phone=s.phone||'';
-  for(const p of prods.rows.map(camel)){
-   const purchases=ps.rows.filter((r:any)=>r.product_id===p.id),sup=get(p.supplier||'Noma’lum ta’minotchi');
+  const camelProds=prods.rows.map(camel),prodById=new Map<string,any>(camelProds.map((p:any)=>[p.id,p])),purchasesByProduct=new Map<string,any[]>();
+  for(const r of ps.rows){const l=purchasesByProduct.get(r.product_id);if(l)l.push(r);else purchasesByProduct.set(r.product_id,[r]);}
+  for(const p of camelProds){
+   const purchases=purchasesByProduct.get(p.id)||[],sup=get(p.supplier||'Noma’lum ta’minotchi');
    if(!p.financeTracked&&!purchases.some((r:any)=>r.source==='opening')&&p.supplierPaymentMethod==='nasiya'){
     sup.unknownDebtCount++;sup.products.push({...p,paymentMethod:'nasiya',amount:null,amountUsd:null,paidAmount:null,debtStatus:'unknown',needsReconciliation:true});
    }
   }
-  for(const r of ps.rows){const p=prods.rows.map(camel).find((p:any)=>p.id===r.product_id);const sup=get(r.supplier),principal=new Money(r.principal),paid=new Money(r.paid),rate=r.currency==='usd'?Number(r.rate):1,uzs=principal.mul(rate||0),paidUzs=paid.mul(rate||0);
+  for(const r of ps.rows){const p=prodById.get(r.product_id);const sup=get(r.supplier),principal=new Money(r.principal),paid=new Money(r.paid),rate=r.currency==='usd'?Number(r.rate):1,uzs=principal.mul(rate||0),paidUzs=paid.mul(rate||0);
    const row={id:r.id,productId:r.product_id,name:p?.name||'O‘chirilgan mahsulot',costPrice:p?.costPrice||0,stock:Number(r.quantity),amount:uzs.toNumber(),amountUsd:r.currency==='usd'?principal.toNumber():0,supplierCurrency:r.currency,supplierOriginalPrice:p?.supplierOriginalPrice||0,supplierCurrencyRate:rate,paidAmount:paidUzs.toNumber(),paymentMethod:r.payment_method==='nasiya'?'nasiya':r.payment_method==='card'?'karta':'naqd',debtStatus:paid.eq(principal)?'paid':paid.gt(0)?'partial':'pending',purchase:true};
    sup.products.push(row);sup.totalAmount+=row.amount;sup.totalAmountUsd+=row.amountUsd;sup.totalProducts++;sup.totalItems+=row.stock;sup.nasiya+=uzs.sub(paidUzs).toNumber();sup.nasiyaUsd+=r.currency==='usd'?principal.sub(paid).toNumber():0;if(r.payment_method!=='nasiya'){const key=r.payment_method==='card'?'karta':'naqd';sup[key]+=row.amount;sup[key+'Usd']+=row.amountUsd;}
   }

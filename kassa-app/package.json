@@ -6,7 +6,8 @@
   "author": "E-savdo",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --x64 --publish never"
+    "dist": "electron-builder --win portable --x64 --publish never",
+    "dist:zip": "electron-builder --win zip --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -15,8 +16,14 @@
   "build": {
     "appId": "uz.elektronsavdo.kassa",
     "productName": "Kassa",
-    "files": ["main.js", "preload-print.js"],
-    "win": { "target": "portable" },
-    "portable": { "artifactName": "Kassa.exe" }
+    "files": [
+      "main.js",
+      "preload-print.js"
+    ],
+    "win": {
+      "target": "zip",
+      "signAndEditExecutable": false
+    },
+    "artifactName": "Kassa-${version}.${ext}"
   }
 }

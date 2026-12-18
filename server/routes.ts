@@ -897,7 +897,9 @@ export async function registerRoutes(
   });
 
   app.post("/api/transactions", authMiddleware, async (req, res) => {
+    const started = Date.now();
     try { res.status(201).json(await finance.sale(req.tenantId!,req.user!.userId,req.body)); } catch(error) { financialFailure(res,error); }
+    finally { const ms = Date.now() - started; if (ms > 600) console.warn(`[slow-sale] ${ms}ms items=${Array.isArray(req.body?.items) ? req.body.items.length : "?"}`); }
   });
 
   app.post("/api/transactions/:id/void", authMiddleware, async (req, res) => {

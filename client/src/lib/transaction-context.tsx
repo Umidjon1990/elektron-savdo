@@ -182,9 +182,13 @@ export function TransactionProvider({ children }: { children: ReactNode }) {
       newTransaction.serverAcknowledged=true;
       newTransaction.pendingOperation=undefined;
     }
-    await db.transactions.put(newTransaction);
+    // The receipt must not wait for this: the unsynced copy saved before the
+    // request is replayed idempotently (same id) if this write ever fails.
+    db.transactions.put(newTransaction).catch(console.error);
     checkoutAttempt.current = null;
-    for(const key of ["cash-balance","finance-summary","finance-daily","pos-report"])queryClient.invalidateQueries({queryKey:[key]});
+    // Refresh reports a moment later so their (heavy) refetch does not compete
+    // with printing the receipt.
+    setTimeout(() => { for(const key of ["cash-balance","finance-summary","finance-daily","pos-report"])queryClient.invalidateQueries({queryKey:[key]}); }, 2500);
     const returnedTransaction: Transaction = {
       id: newTransaction.id,
       date: newTransaction.date,

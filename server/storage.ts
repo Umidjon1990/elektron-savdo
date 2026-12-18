@@ -267,6 +267,11 @@ export class DatabaseStorage implements IStorage {
       // deletion. Order matters: child rows (those whose own tables also
       // reference other tenant tables, e.g. expenses → expenseCategories,
       // attendance → staffMembers) are deleted before their parents.
+      // Finance-layer tables (created by raw migrations, no ON DELETE CASCADE).
+      for (const table of ["supplier_payments", "supplier_purchases", "stock_movements", "finance_operations", "finance_audit", "independent_debt_payments", "independent_debts"]) {
+        const exists = await tx.execute(sql`SELECT to_regclass(${"public." + table}) AS t`);
+        if (((exists as any).rows ?? (exists as any))[0]?.t) await tx.execute(sql`DELETE FROM ${sql.raw(`"${table}"`)} WHERE tenant_id = ${id}`);
+      }
       await tx.delete(attendanceRecords).where(eq(attendanceRecords.tenantId, id));
       await tx.delete(staffMembers).where(eq(staffMembers.tenantId, id));
       await tx.delete(shiftHandovers).where(eq(shiftHandovers.tenantId, id));
@@ -283,6 +288,13 @@ export class DatabaseStorage implements IStorage {
       await tx.delete(suppliers).where(eq(suppliers.tenantId, id));
       await tx.delete(products).where(eq(products.tenantId, id));
       await tx.delete(categories).where(eq(categories.tenantId, id));
+      // Safety net: any other table that still references this tenant.
+      const rest = await tx.execute(sql`SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_name=c.table_name AND t.table_schema=c.table_schema AND t.table_type='BASE TABLE' WHERE c.table_schema='public' AND c.column_name='tenant_id' AND c.table_name NOT IN ('tenants','users')`);
+      for (const row of (rest as any).rows ?? (rest as any)) {
+        const name = String(row.table_name);
+        if (!/^[a-z_][a-z0-9_]*$/.test(name)) continue;
+        await tx.execute(sql`DELETE FROM ${sql.raw(`"${name}"`)} WHERE tenant_id = ${id}`);
+      }
       await tx.delete(users).where(eq(users.tenantId, id));
       const [deleted] = await tx.delete(tenants).where(eq(tenants.id, id)).returning();
       return !!deleted;
